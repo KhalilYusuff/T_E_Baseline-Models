@@ -30,11 +30,15 @@ disagree by a wide margin:
 
   threshold            flagged    missed churners   wasted offers    F1
   0.500 (default)         1175                142             569   0.630
-  0.584 (best F1)          987                197             436   0.635
-  0.354 (lowest cost)     1538                 71             861   0.592
+  0.545 (best F1)         1070                173             495   0.633
+  0.312 (lowest cost)     1609                 61             922   0.583
 
-Moving from the F1 threshold to the cost threshold flags 551 more customers,
-rescues 126 who would otherwise have been missed, and hands 425 discounts to
+Both of those are chosen on five fold cross validation inside the training
+set, not on the test data the table reports. The figures above are therefore
+what the thresholds turned out to be worth, not what they were fitted to.
+
+Moving from the F1 threshold to the cost threshold flags 539 more customers,
+rescues 112 who would otherwise have been missed, and hands 427 discounts to
 people who were not leaving.
 
 Neither is correct. Maximising F1 treats a lost customer and a wasted discount
@@ -48,37 +52,37 @@ the choice visible instead of burying 0.5 in a library default. But the
 implementation has two problems. The threshold is global server state, so one
 person dragging the slider changes every prediction every other caller
 receives. And nothing records who changed it, when, or why. A decision that
-moves 551 customers in or out of a retention programme leaves no trace.
+moves 539 customers in or out of a retention programme leaves no trace.
 
 
 3. WHO GETS FLAGGED
 
-Measured on the test set at threshold 0.584. TPR is the share of churners
+Measured on the test set at threshold 0.545. TPR is the share of churners
 correctly flagged, FPR the share of non-churners wrongly flagged, PPV the
 share of flagged customers who really churn.
 
                        n    churn rate   flagged     TPR     FPR     PPV
-  gender F          1434         0.268     0.349   0.727   0.211   0.557
-  gender M          1384         0.263     0.351   0.747   0.210   0.560
+  gender F          1434         0.268     0.377   0.760   0.237   0.540
+  gender M          1384         0.263     0.382   0.777   0.241   0.535
 
-  Senior no         2352         0.237     0.308   0.709   0.184   0.545
-  Senior yes         466         0.410     0.562   0.817   0.385   0.595
+  Senior no         2352         0.237     0.336   0.741   0.211   0.522
+  Senior yes         466         0.410     0.599   0.848   0.425   0.581
 
-  Dependents no     1969         0.315     0.432   0.775   0.274   0.566
-  Dependents yes     849         0.150     0.161   0.551   0.093   0.511
+  Dependents no     1969         0.315     0.461   0.805   0.303   0.551
+  Dependents yes     849         0.150     0.191   0.591   0.120   0.463
 
 Gender shows no disparity worth discussing. The rates match to within a
 percentage point, which is consistent with the exploratory analysis, where
 churn was 26.9 percent for women and 26.2 percent for men.
 
 Age and family status are a different matter. A senior citizen is flagged
-56.2 percent of the time against 30.8 percent for everyone else. Most of that
+59.9 percent of the time against 33.6 percent for everyone else. Most of that
 follows the base rate, since seniors churn at 41.0 percent against 23.7
 percent, so the model is reproducing a real difference rather than inventing
 one. But the error rates do not follow along evenly. A senior who was not
-going to leave has a 38.5 percent chance of being offered a discount, against
-18.4 percent for a non-senior. Positive predictive value, by contrast, is
-nearly equal at 0.595 and 0.545.
+going to leave has a 42.5 percent chance of being offered a discount, against
+21.1 percent for a non-senior, exactly double. Positive predictive value, by
+contrast, is much closer at 0.581 and 0.522.
 
 That combination is not a bug to be fixed. When two groups have different base
 rates, equal PPV and equal FPR cannot both hold. Choosing which to equalise is
@@ -87,17 +91,17 @@ receives it. Equal FPR says no group should be bothered more often for no
 reason. Here the model happens to deliver roughly the first and clearly not
 the second, and nobody made that choice deliberately.
 
-Customers with dependents are affected in the opposite direction. Only 55.1
-percent of churning customers with dependents are caught, against 77.5 percent
+Customers with dependents are affected in the opposite direction. Only 59.1
+percent of churning customers with dependents are caught, against 80.5 percent
 of those without. If the retention offer is worth having, families are the
 group least likely to be offered it.
 
-The threshold makes these gaps worse, not better. At 0.354 the senior
-selection rate rises to 77.3 percent, so three quarters of senior customers
-are flagged and exactly half of those flags are wrong.
+The threshold makes these gaps worse, not better. At 0.312 the senior
+selection rate rises to 78.3 percent, so more than three quarters of senior
+customers are flagged and barely half of those flags are right.
 
 None of this is visible in the application. The metrics endpoint returns one
-global set of numbers. A user can see that precision is 0.558 and cannot see
+global set of numbers. A user can see that precision is 0.537 and cannot see
 that the false positive rate differs by a factor of two across age groups.
 
 
@@ -164,19 +168,24 @@ So it is easy to use and not ready to be used.
 6. TRUSTWORTHINESS
 
 The model is honest about being mediocre, if anyone reads the numbers. At
-threshold 0.584, 436 of the 987 flagged customers were not going to churn and
-197 of the 748 real churners were missed. Roughly two in five flags are wrong
-and one in four churners is never caught. ROC AUC is 0.8415, which is useful
-for ranking and nowhere near good enough for an automatic decision.
+threshold 0.545, 495 of the 1070 flagged customers were not going to churn and
+173 of the 748 real churners were missed. Almost half the flags are wrong and
+almost one in four churners is never caught. ROC AUC is 0.8415, which is
+useful for ranking and nowhere near good enough for an automatic decision.
 
-Three specific reasons to discount the reported numbers:
+What the reported numbers are, and are not:
 
-The threshold is chosen by maximising F1 on the test set, and the application
-then reports test metrics at that threshold. That is circular. Choosing it
-out-of-fold on the training data instead gives 0.501, and the test F1 at that
-threshold is 0.6290 rather than 0.6352. The headline is about 0.006
-optimistic. Small, but the app presents it as an unbiased result and it is
-not. Permutation importance is computed on the same test set.
+Both thresholds are chosen on five fold cross validation inside the training
+set, so the test set is used only to report what they were worth and never to
+pick them. The two agree closely: cross validation put the F1 threshold at
+0.6329 and the test set returned 0.6326. An earlier version of this work chose
+the threshold on the test set itself and reported 0.6352, which was about 0.006
+optimistic for exactly the circular reason that a number fitted to a set cannot
+also measure performance on it.
+
+Permutation importance is still computed on the test set. That is a report
+about the finished model rather than a choice made from the data, so it is not
+the same problem, but it is a second use of the set.
 
 Everything rests on one 60/40 split with one seed. The previous assignment
 found five models within 0.013 of each other on this data and the ranking
@@ -195,8 +204,6 @@ decimal places, which implies a precision the model does not have.
 
 7. WHAT I WOULD WANT BEFORE THIS WENT ANYWHERE NEAR CUSTOMERS
 
-- Choose the threshold out-of-fold, so the reported metrics are not measured
-  on the data the threshold was fitted to.
 - Report metrics per group in the API, not just globally, so the disparities
   in section 3 are visible to whoever is moving the slider.
 - Log threshold changes with a user and a reason, and make the threshold
@@ -205,4 +212,4 @@ decimal places, which implies a precision the model does not have.
   mind, because whether these gaps are harmful depends entirely on it.
 - A production server, authentication, and debug mode off.
 
-The first two are the ones that matter. The rest is engineering.
+The first is the one that matters. The rest is engineering.

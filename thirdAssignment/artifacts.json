@@ -5646,13 +5646,16 @@
  ],
  "thresholds": {
   "default": 0.5,
+  "chosen_on": "5-fold cross validation inside the training set",
   "best_f1": {
-   "threshold": 0.5841455079912186,
-   "f1": 0.6351585014409222
+   "threshold": 0.5449446398523088,
+   "validation_f1": 0.6329394387001477,
+   "test_f1": 0.6325632563256326
   },
   "best_cost": {
-   "threshold": 0.353975570554198,
-   "cost": 1216.0,
+   "threshold": 0.31230118084906683,
+   "validation_cost": 1770.0,
+   "test_cost": 1227.0,
    "false_negative_cost": 5,
    "false_positive_cost": 1
   }

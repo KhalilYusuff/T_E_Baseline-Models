@@ -9,6 +9,10 @@ second assignment, using the parameters that search found, and saves:
 
     model.pickle  - the fitted pipeline, preprocessing included
     artifacts.json - test set probabilities, feature importance, input schema
+
+Both suggested thresholds are chosen on out-of-fold predictions inside the
+training set, never on the test set. The test set is only ever used to report
+what those thresholds turned out to be worth.
 """
 
 import json
@@ -22,12 +26,12 @@ from sklearn.impute import SimpleImputer
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
 HERE = Path(__file__).parent
-DATA = HERE.parent / 'telco_churn.csv'
+DATA = HERE.parent / 'secondAssignment' / 'telco_churn.csv'
 RANDOM_STATE = 13
 NUMERIC = ['tenure', 'MonthlyCharges', 'TotalCharges']
 
@@ -124,6 +128,16 @@ def main():
         features, targets, test_size=0.4, shuffle=True,
         random_state=RANDOM_STATE, stratify=targets)
 
+    # The thresholds are chosen here, on out-of-fold predictions inside the
+    # training set. Every row below was predicted by a model that had not seen
+    # it, so these probabilities stand in for a validation set without giving
+    # up any rows to one. Picking the cut on the test set instead would mean
+    # reporting test metrics at a threshold fitted to that same test set.
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    validation_probabilities = cross_val_predict(
+        build_pipeline(categorical), features_trainval, targets_trainval,
+        cv=folds, method='predict_proba', n_jobs=-1)[:, 1]
+
     model = build_pipeline(categorical)
     model.fit(features_trainval, targets_trainval)
 
@@ -139,8 +153,14 @@ def main():
     encoded_names = model.named_steps['encode'].get_feature_names_out()
     coefficients = model.named_steps['estimator'].coef_[0]
 
-    f1_threshold, f1_value = best_threshold(targets_test, probabilities, f1_score)
-    cost_threshold, cost_value = best_threshold(targets_test, probabilities, total_cost)
+    f1_threshold, f1_validation = best_threshold(
+        targets_trainval, validation_probabilities, f1_score)
+    cost_threshold, cost_validation = best_threshold(
+        targets_trainval, validation_probabilities, total_cost)
+
+    def on_test(threshold, score):
+        """What that threshold is worth on data nothing was fitted to."""
+        return float(score(targets_test, (probabilities >= threshold).astype(int)))
 
     artifacts = {
         'model': 'Logistic regression (C=0.1, class_weight=balanced)',
@@ -152,10 +172,16 @@ def main():
         'test_targets': [int(t) for t in targets_test],
         'thresholds': {
             'default': 0.5,
-            'best_f1': {'threshold': f1_threshold, 'f1': f1_value},
+            'chosen_on': '5-fold cross validation inside the training set',
+            'best_f1': {
+                'threshold': f1_threshold,
+                'validation_f1': f1_validation,
+                'test_f1': on_test(f1_threshold, f1_score),
+            },
             'best_cost': {
                 'threshold': cost_threshold,
-                'cost': -cost_value,
+                'validation_cost': -cost_validation,
+                'test_cost': -on_test(cost_threshold, total_cost),
                 'false_negative_cost': FALSE_NEGATIVE_COST,
                 'false_positive_cost': FALSE_POSITIVE_COST,
             },
@@ -181,11 +207,20 @@ def main():
     with open(HERE / 'artifacts.json', 'w') as f:
         json.dump(artifacts, f, indent=1)
 
+    thresholds = artifacts['thresholds']
     print(f"trained on {artifacts['n_train']} rows, evaluated on {artifacts['n_test']}")
-    print(f"roc auc            {artifacts['roc_auc']:.4f}")
-    print(f"best f1 threshold  {f1_threshold:.3f}  -> f1 {f1_value:.4f}")
-    print(f"best cost threshold {cost_threshold:.3f}  -> cost {-cost_value} "
-          f"(fn={FALSE_NEGATIVE_COST}, fp={FALSE_POSITIVE_COST})")
+    print(f"roc auc {artifacts['roc_auc']:.4f}")
+    print()
+    print('thresholds chosen on 5-fold cross validation, then scored on the test set:')
+    print(f"{'':<14}{'threshold':>10}{'validation':>12}{'test':>10}")
+    print(f"{'best f1':<14}{f1_threshold:>10.3f}{thresholds['best_f1']['validation_f1']:>12.4f}"
+          f"{thresholds['best_f1']['test_f1']:>10.4f}")
+    # Cost per customer, because the two sets are different sizes and the
+    # totals are not comparable as they stand.
+    print(f"{'lowest cost':<14}{cost_threshold:>10.3f}"
+          f"{thresholds['best_cost']['validation_cost'] / len(targets_trainval):>12.4f}"
+          f"{thresholds['best_cost']['test_cost'] / len(targets_test):>10.4f}"
+          f"   per customer (fn={FALSE_NEGATIVE_COST}, fp={FALSE_POSITIVE_COST})")
     print()
     print('top features by permutation importance:')
     for row in artifacts['importance'][:5]:
