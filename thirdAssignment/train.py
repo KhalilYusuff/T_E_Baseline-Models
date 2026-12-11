@@ -52,7 +52,13 @@ def load_dataset():
 
 
 def build_pipeline(categorical):
-    """The combination GridSearchCV picked: one-hot, fill missing with 0, no scaling."""
+    """Logistic regression with the settings the second assignment's search found.
+
+    One-hot encoding and no scaling are what won there. Missing TotalCharges is
+    filled with 0 rather than the median: the search rated the two within 0.0001
+    of each other, and every missing row has tenure = 0, so 0 is the value that
+    matches what the row means.
+    """
     encode = ColumnTransformer([
         ('num', Pipeline([
             ('impute', SimpleImputer(strategy='constant', fill_value=0)),

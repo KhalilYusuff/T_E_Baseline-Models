@@ -1,1 +1,9 @@
-/.DS_Store
+.DS_Store
+
+# Python bytecode, regenerated on every import
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
