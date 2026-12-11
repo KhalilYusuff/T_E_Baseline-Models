@@ -76,13 +76,4 @@ statistics.
 
 The ethics report is `thirdAssignment/ethics_report.txt`.
 
-## Packaging for submission
 
-`.venv/` is about 2 GB and `.git/` adds more. Neither belongs in the
-archive, and the rest comes to roughly 4 MB:
-
-```
-tar --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
-    --exclude='.DS_Store' --exclude='*.bak*' \
-    -czf submission.tar.gz .
-```
